@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         DS – Seitenleisten & Angriffs-Alarm by Maltox
+// @name         DS – Seitenleisten by Maltox
 // @namespace    malte.ds
-// @version      2.0.0
-// @description  Lädt "Seitenleisten & Angriffs-Alarm" immer aktuell von GitHub: Übersichts-Leisten auf allen Seiten + Angriffs-Balken.
+// @version      3.0.0
+// @description  Lädt "Seitenleisten" immer aktuell von GitHub: Übersichts-Leisten auf allen Seiten. Der Angriffs-Alarm ist ein eigenes Skript.
 // @author       Maltox
 // @match        https://*.die-staemme.de/game.php*
 // @grant        GM_xmlhttpRequest

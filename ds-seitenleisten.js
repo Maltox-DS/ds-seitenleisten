@@ -1,8 +1,9 @@
 /*
- * DS – Seitenleisten & Angriffs-Alarm (by Maltox)
+ * DS – Seitenleisten (by Maltox)
+ * Der Angriffs-Alarm ist ein eigenes Skript: ds-angriffsalarm.user.js
  * Eigentlicher Code. Wird vom Loader ds-seitenleisten.user.js immer in der
  * neuesten Version von GitHub geladen – nicht direkt in Tampermonkey installieren.
- * Stand: 1.6.1
+ * Stand: 2.0
  */
 
 (function () {
@@ -17,8 +18,6 @@
         minWidth: 220,     // darunter wird die Leiste ausgeblendet (zu wenig Platz)
         gap: 24,           // Abstand zum Spielbereich
         top: 70,           // Abstand von oben in px
-        alarm: true,       // Angriffs-Balken an/aus
-        alarmBlinkTitle: true, // Tab-Titel blinkt bei Angriffen (solange nicht weggeklickt)
         // Feste Mindestbreite des Spielbereichs in px, damit Dorfwechsel-Pfeile & Co.
         // nicht mehr hin- und herspringen. 0 = aus. Breitere Seiten (z. B. Karte) bleiben breiter.
         fixedWidth: 0
@@ -33,7 +32,6 @@
 
     const KEY = `dsSide_${gd.world}_${gd.player.id}_${gd.village.id}`;
     const KEY_COLLAPSE = `dsSideCollapsed_${gd.world}_${gd.player.id}`;
-    const KEY_DISMISS = `dsAlarmDismissed_${gd.world}_${gd.player.id}`;
     const now = () => Date.now();
     const CACHE_VERSION = 2; // erhöhen, wenn sich das Format der gespeicherten Leisten ändert
 
@@ -317,77 +315,6 @@
     }
     setInterval(tick, 1000);
 
-    // ---------- Angriffs-Alarm ----------
-    function incomingCount() {
-        const el = document.querySelector('#incomings_amount');
-        if (el) {
-            const n = parseInt(el.textContent.replace(/\D/g, ''), 10);
-            if (!isNaN(n)) return n;
-        }
-        return parseInt(gd.player.incomings, 10) || 0;
-    }
-
-    function setupAlarm() {
-        const link = document.querySelector('#incomings_cell a, a[href*="mode=incomings"]');
-        const href = link ? link.href
-            : `/game.php?village=${gd.village.id}&screen=overview_villages&mode=incomings&type=unignored&subtype=attacks`;
-
-        const bar = document.createElement('div');
-        bar.id = 'dsAttackBar';
-        bar.innerHTML = `
-            <a class="dsAttackLink" href="${href}">
-                <span class="dsAttackIcon">⚔</span>
-                <span class="dsAttackText"></span>
-                <span class="dsAttackHint">zur Übersicht →</span>
-            </a>
-            <button type="button" class="dsAttackClose" title="Ausblenden – kommt wieder, wenn neue Angriffe dazukommen">✕</button>`;
-        document.body.appendChild(bar);
-
-        const textEl = bar.querySelector('.dsAttackText');
-        const origTitle = document.title;
-        let blink = false;
-
-        // "dismissed" = Anzahl Angriffe zum Zeitpunkt des Wegklickens
-        const isHidden = n => n <= store.get(KEY_DISMISS, -1);
-
-        bar.querySelector('.dsAttackClose').addEventListener('click', e => {
-            e.preventDefault();
-            e.stopPropagation();
-            store.set(KEY_DISMISS, incomingCount());
-            update();
-        });
-
-        function update() {
-            const n = incomingCount();
-            // Werden es weniger, Schwelle mitziehen – damit jeder neue Angriff wieder auslöst
-            const d = store.get(KEY_DISMISS, -1);
-            if (d > n) store.set(KEY_DISMISS, n === 0 ? -1 : n);
-
-            if (n > 0 && !isHidden(n)) {
-                textEl.textContent = n === 1 ? '1 EINGEHENDER ANGRIFF' : `${n} EINGEHENDE ANGRIFFE`;
-                bar.classList.add('dsShow');
-                document.body.style.paddingBottom = '64px';
-            } else {
-                bar.classList.remove('dsShow');
-                document.body.style.paddingBottom = '';
-                document.title = origTitle;
-            }
-        }
-        update();
-
-        const target = document.querySelector('#incomings_amount');
-        if (target) new MutationObserver(update).observe(target, { childList: true, characterData: true, subtree: true });
-        setInterval(update, 3000);
-        window.addEventListener('storage', e => { if (e.key === KEY_DISMISS) update(); }); // andere Tabs
-
-        if (CONFIG.alarmBlinkTitle) setInterval(() => {
-            const n = incomingCount();
-            if (!n || isHidden(n)) return;
-            blink = !blink;
-            document.title = blink ? `⚔ ${n} ANGRIFF${n === 1 ? '' : 'E'}! ⚔` : origTitle;
-        }, 1000);
-    }
-
     // ---------- Styles ----------
     const css = document.createElement('style');
     const fixedCss = CONFIG.fixedWidth ? `
@@ -452,37 +379,11 @@
         .dsSideFoot a { color: #ffd76a !important; text-decoration: none; font-weight: bold; white-space: nowrap; }
         .dsSideFoot a:hover { text-decoration: underline; }
 
-        #dsAttackBar {
-            display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 99999;
-            height: 64px; align-items: stretch;
-            background: repeating-linear-gradient(45deg, #b00000 0 30px, #860000 30px 60px);
-            border-top: 3px solid #ffcc00; box-shadow: 0 -6px 22px rgba(200, 0, 0, .65);
-            animation: dsPulse 1s infinite alternate;
-        }
-        #dsAttackBar.dsShow { display: flex; }
-        .dsAttackLink {
-            flex: 1; display: flex; align-items: center; justify-content: center; gap: 18px;
-            color: #fff !important; text-decoration: none !important;
-            font: bold 26px Verdana, sans-serif; letter-spacing: 1.5px; text-shadow: 0 2px 4px #000;
-        }
-        .dsAttackIcon { font-size: 32px; }
-        .dsAttackHint { font-size: 13px; font-weight: normal; letter-spacing: 0; opacity: .85;
-                        border: 1px solid rgba(255,255,255,.6); padding: 4px 10px; border-radius: 4px; }
-        .dsAttackLink:hover .dsAttackHint { background: rgba(255,255,255,.15); opacity: 1; }
-        .dsAttackClose {
-            all: unset; cursor: pointer; width: 64px; display: flex; align-items: center; justify-content: center;
-            color: #fff; font: bold 24px Verdana, sans-serif;
-            background: rgba(0, 0, 0, .28); border-left: 2px solid rgba(255, 204, 0, .6);
-        }
-        .dsAttackClose:hover { background: rgba(0, 0, 0, .5); }
-        .dsAttackClose:focus-visible { outline: 3px solid #ffcc00; outline-offset: -3px; }
-        @keyframes dsPulse { from { filter: brightness(1); } to { filter: brightness(1.4); } }
-        @media (prefers-reduced-motion: reduce) { #dsAttackBar { animation: none; } .dsChevron { transition: none; } }
+        @media (prefers-reduced-motion: reduce) { .dsChevron { transition: none; } }
     `;
     document.head.appendChild(css);
 
     // ---------- Start ----------
     if (gd.screen === 'overview') cacheOverview();
     else renderPanels();
-    if (CONFIG.alarm) setupAlarm();
 })();
